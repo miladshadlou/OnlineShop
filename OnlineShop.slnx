@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+  </Folder>
   <Folder Name="/Src/" />
   <Folder Name="/Src/Core/">
     <Project Path="OnlineShop.Application/OnlineShop.Application.csproj" />
@@ -10,5 +13,7 @@
   <Folder Name="/Src/Presentation/">
     <Project Path="OnlineShop.WebApi/OnlineShop.WebApi.csproj" />
   </Folder>
-  <Folder Name="/Test/" />
+  <Folder Name="/Test/">
+    <Project Path="tests/OnlineShop.Domain.Tests/OnlineShop.Domain.Tests.csproj" Id="7e149855-32ed-4a49-9dfa-acdfd269c7af" />
+  </Folder>
 </Solution>

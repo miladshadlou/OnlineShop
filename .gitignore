@@ -1,0 +1,28 @@
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build output
+**/bin/
+**/obj/
+
+# Test results
+TestResults/
+*.trx
+
+# NuGet
+packages/
+
+# IDE
+.idea/
+
+# Temporary files
+*.tmp
+*.log
+
+# Certificates and secrets
+*.pfx
+*.publishsettings
