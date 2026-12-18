@@ -8,6 +8,9 @@ using OnlineShop.Application.Abstractions.Repositories;
 using OnlineShop.Infrastructure.Persistence;
 using OnlineShop.Infrastructure.Persistence.Repositories;
 
+using Microsoft.AspNetCore.Identity;
+using OnlineShop.Infrastructure.Identity;
+
 namespace OnlineShop.Infrastructure;
 
 public static class DependencyInjection
@@ -19,6 +22,29 @@ public static class DependencyInjection
         services.AddDbContext<OnlineShopDbContext>(options =>
             options.UseSqlServer(
                 configuration.GetConnectionString("DefaultConnection")));
+
+        services.AddIdentityCore<ApplicationUser>(options =>
+        {
+            // User settings
+            options.User.RequireUniqueEmail = true;
+
+            // Password settings
+            options.Password.RequiredLength = 8;
+            options.Password.RequireDigit = true;
+            options.Password.RequireLowercase = true;
+            options.Password.RequireUppercase = false;
+            options.Password.RequireNonAlphanumeric = false;
+
+            // Lockout settings
+            options.Lockout.AllowedForNewUsers = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan =
+                TimeSpan.FromMinutes(5);
+        })
+        .AddRoles<IdentityRole>()
+        .AddEntityFrameworkStores<OnlineShopDbContext>()
+        .AddSignInManager()
+        .AddDefaultTokenProviders();
 
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
