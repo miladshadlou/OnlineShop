@@ -1,0 +1,156 @@
+﻿
+using Microsoft.AspNetCore.Identity;
+using OnlineShop.Application.Abstractions.Identity;
+using Microsoft.EntityFrameworkCore;
+using OnlineShop.Infrastructure.Persistence;
+
+namespace OnlineShop.Infrastructure.Identity;
+
+public sealed class UserIdentityService : IUserIdentityService
+{
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly OnlineShopDbContext _dbContext;
+
+    public UserIdentityService(
+    UserManager<ApplicationUser> userManager,
+    SignInManager<ApplicationUser> signInManager,
+    OnlineShopDbContext dbContext)
+    {
+        _userManager = userManager;
+        _signInManager = signInManager;
+        _dbContext = dbContext;
+    }
+
+    private const string CustomerRole = "Customer";
+
+    public async Task<IdentityOperationResult> CreateUserAsync(
+        string userName,
+        string email,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(
+                cancellationToken);
+
+        var user = new ApplicationUser
+        {
+            UserName = userName.Trim(),
+            Email = email.Trim()
+        };
+
+        // Create user
+        var createResult = await _userManager.CreateAsync(
+            user,
+            password);
+
+        if (!createResult.Succeeded)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+
+            return new IdentityOperationResult(
+                Succeeded: false,
+                UserId: null,
+                Errors: createResult.Errors
+                    .Select(error => error.Description)
+                    .ToArray());
+        }
+
+        // Assign default role
+        var roleResult = await _userManager.AddToRoleAsync(
+            user,
+            CustomerRole);
+
+        if (!roleResult.Succeeded)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+
+            return new IdentityOperationResult(
+                Succeeded: false,
+                UserId: null,
+                Errors: roleResult.Errors
+                    .Select(error => error.Description)
+                    .ToArray());
+        }
+
+        // Commit transaction
+        await transaction.CommitAsync(cancellationToken);
+
+        return new IdentityOperationResult(
+            Succeeded: true,
+            UserId: user.Id,
+            Errors: Array.Empty<string>());
+    }
+
+    public async Task<IdentityAuthenticationResult> AuthenticateAsync(
+        string identifier,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by email or username
+        var normalizedIdentifier = identifier.Trim();
+
+        ApplicationUser? user;
+
+        if (normalizedIdentifier.Contains('@'))
+        {
+            user = await _userManager.FindByEmailAsync(
+                normalizedIdentifier);
+        }
+        else
+        {
+            user = await _userManager.FindByNameAsync(
+                normalizedIdentifier);
+        }
+
+        // User not found
+        if (user == null)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        // Check password and lockout
+        var result = await _signInManager.CheckPasswordSignInAsync(
+            user,
+            password,
+            lockoutOnFailure: true);
+
+        // Authentication failed
+        if (!result.Succeeded)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: result.IsLockedOut,
+                IsNotAllowed: result.IsNotAllowed,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        // Get user roles
+        var roles = await _userManager.GetRolesAsync(user);
+
+        // Authentication succeeded
+        return new IdentityAuthenticationResult(
+            Succeeded: true,
+            IsLockedOut: false,
+            IsNotAllowed: false,
+            UserId: user.Id,
+            UserName: user.UserName,
+            Email: user.Email,
+            Roles: roles.ToArray());
+    }
+}
