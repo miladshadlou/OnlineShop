@@ -2,6 +2,10 @@ using OnlineShop.Application;
 using OnlineShop.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using OnlineShop.Infrastructure.Identity;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +27,60 @@ if (signingKeyBytes.Length < 32)
 
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+
+builder.Services.AddOpenApi(options =>
+{
+    // Register Bearer Authentication Scheme
+    options.AddDocumentTransformer(
+        (document, context, cancellationToken) =>
+        {
+            document.Components ??= new OpenApiComponents();
+
+            document.Components.SecuritySchemes ??=
+                new Dictionary<string, IOpenApiSecurityScheme>();
+
+            document.Components.SecuritySchemes["Bearer"] =
+                new OpenApiSecurityScheme
+                {
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    Description = "Paste your JWT access token here. Do not include the Bearer prefix."
+                };
+
+            return Task.CompletedTask;
+        });
+
+    // Apply Bearer Authentication only to protected endpoints
+    options.AddOperationTransformer(
+        (operation, context, cancellationToken) =>
+        {
+            var endpointMetadata =
+                context.Description.ActionDescriptor.EndpointMetadata;
+
+            var hasAuthorize =
+                endpointMetadata.OfType<IAuthorizeData>().Any();
+
+            var allowsAnonymous =
+                endpointMetadata.OfType<AllowAnonymousAttribute>().Any();
+
+            if (hasAuthorize && !allowsAnonymous)
+            {
+                operation.Security ??= [];
+
+                operation.Security.Add(
+                    new OpenApiSecurityRequirement
+                    {
+                        [new OpenApiSecuritySchemeReference(
+                            "Bearer",
+                            context.Document)] = []
+                    });
+            }
+
+            return Task.CompletedTask;
+        });
+});
+
 
 builder.Services.AddApplication();
 
@@ -73,6 +130,7 @@ builder.Services.AddSession(options =>
 });
 
 var app = builder.Build();
+await IdentityRoleSeeder.SeedAsync(app.Services);
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

@@ -11,6 +11,8 @@ using OnlineShop.Infrastructure.Persistence.Repositories;
 using Microsoft.AspNetCore.Identity;
 using OnlineShop.Infrastructure.Identity;
 
+using OnlineShop.Application.Abstractions.Identity;
+
 namespace OnlineShop.Infrastructure;
 
 public static class DependencyInjection
@@ -46,6 +48,8 @@ public static class DependencyInjection
         .AddSignInManager()
         .AddDefaultTokenProviders();
 
+        services.AddScoped<IUserIdentityService, UserIdentityService>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
