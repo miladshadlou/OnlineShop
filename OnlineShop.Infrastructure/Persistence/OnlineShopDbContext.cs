@@ -1,10 +1,12 @@
 ﻿
 using Microsoft.EntityFrameworkCore;
 using OnlineShop.Domain.Entities;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using OnlineShop.Infrastructure.Identity;
 
 namespace OnlineShop.Infrastructure.Persistence;
 
-public class OnlineShopDbContext : DbContext
+public class OnlineShopDbContext : IdentityDbContext<ApplicationUser>
 {
     public OnlineShopDbContext(
         DbContextOptions<OnlineShopDbContext> options)
