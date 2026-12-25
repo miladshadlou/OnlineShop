@@ -7,6 +7,8 @@ using OnlineShop.Application.DTOs.Authentication;
 
 using OnlineShop.Application.Features.Authentication.Commands.Register;
 using OnlineShop.Application.Features.Authentication.Commands.Login;
+using OnlineShop.Application.Features.Authentication.Commands.Refresh;
+using OnlineShop.Application.Features.Authentication.Commands.Logout;
 
 namespace OnlineShop.WebApi.Controllers;
 
@@ -20,16 +22,26 @@ public class AuthController : ControllerBase
     private readonly IValidator<RegisterRequestDto> _registerValidator;
     private readonly IValidator<LoginRequestDto> _loginValidator;
 
+    private readonly RefreshUserCommandHandler _refreshHandler;
+    private readonly IValidator<RefreshTokenRequestDto> _refreshValidator;
+    private readonly LogoutUserCommandHandler _logoutHandler;
+
     public AuthController(
         RegisterUserCommandHandler registerHandler,
         LoginUserCommandHandler loginHandler,
         IValidator<RegisterRequestDto> registerValidator,
-        IValidator<LoginRequestDto> loginValidator)
+        IValidator<LoginRequestDto> loginValidator,
+        RefreshUserCommandHandler refreshHandler,
+        IValidator<RefreshTokenRequestDto> refreshValidator,
+        LogoutUserCommandHandler logoutHandler)
     {
         _registerHandler = registerHandler;
         _loginHandler = loginHandler;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
+        _refreshHandler = refreshHandler;
+        _refreshValidator = refreshValidator;
+        _logoutHandler = logoutHandler;
     }
 
     [HttpPost("register")]
@@ -133,6 +145,69 @@ public class AuthController : ControllerBase
         });
     }
 
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Refresh(
+        [FromBody] RefreshTokenRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        // Validate request
+        var validationResult = await _refreshValidator.ValidateAsync(
+            request,
+            cancellationToken);
+
+        if (!validationResult.IsValid)
+        {
+            return CreateValidationErrorResponse(validationResult);
+        }
+
+        // Create command
+        var command = new RefreshUserCommand(request.RefreshToken);
+
+        try
+        {
+            // Execute refresh
+            var result = await _refreshHandler.Handle(
+                command,
+                cancellationToken);
+
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized(new
+            {
+                message = "رفرش توکن نامعتبر یا منقضی شده است."
+            });
+        }
+    }
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout(
+        [FromBody] RefreshTokenRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        // Validate request
+        var validationResult = await _refreshValidator.ValidateAsync(
+            request,
+            cancellationToken);
+
+        if (!validationResult.IsValid)
+        {
+            return CreateValidationErrorResponse(validationResult);
+        }
+
+        // Create command
+        var command = new LogoutUserCommand(
+            request.RefreshToken);
+
+        // Execute logout
+        await _logoutHandler.Handle(
+            command,
+            cancellationToken);
+
+        return NoContent();
+    }
     private BadRequestObjectResult CreateValidationErrorResponse(
         FluentValidation.Results.ValidationResult validationResult)
     {
