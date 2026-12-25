@@ -1,5 +1,4 @@
-﻿
-using OnlineShop.Application.Abstractions.Identity;
+﻿using OnlineShop.Application.Abstractions.Identity;
 using OnlineShop.Application.Abstractions.Messaging;
 
 namespace OnlineShop.Application.Features.Authentication.Commands.ResetPassword;
@@ -7,12 +6,13 @@ namespace OnlineShop.Application.Features.Authentication.Commands.ResetPassword;
 public sealed class ResetPasswordCommandHandler
     : ICommandHandler<ResetPasswordCommand, IdentityOperationResult>
 {
-    private readonly IUserIdentityService _userIdentityService;
+    private readonly IUserPasswordManagementService
+        _passwordManagementService;
 
     public ResetPasswordCommandHandler(
-        IUserIdentityService userIdentityService)
+        IUserPasswordManagementService passwordManagementService)
     {
-        _userIdentityService = userIdentityService;
+        _passwordManagementService = passwordManagementService;
     }
 
     public async Task<IdentityOperationResult> Handle(
@@ -21,13 +21,11 @@ public sealed class ResetPasswordCommandHandler
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        cancellationToken.ThrowIfCancellationRequested();
-
-        // Reset user password
-        return await _userIdentityService.ResetPasswordAsync(
-            command.Email,
-            command.Token,
-            command.NewPassword,
-            cancellationToken);
+        return await _passwordManagementService
+            .ResetPasswordAndRevokeSessionsAsync(
+                command.Email,
+                command.Token,
+                command.NewPassword,
+                cancellationToken);
     }
 }

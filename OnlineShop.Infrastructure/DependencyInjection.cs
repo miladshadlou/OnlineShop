@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<IUserIdentityService, UserIdentityService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+        services.AddScoped<IUserPasswordManagementService, UserPasswordManagementService>();
         services.AddScoped<IPasswordResetEmailSender, PasswordResetEmailSender>();
 
         services.AddScoped<ICartRepository, CartRepository>();

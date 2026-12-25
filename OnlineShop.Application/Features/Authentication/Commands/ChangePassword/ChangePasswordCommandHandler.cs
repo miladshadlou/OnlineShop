@@ -6,12 +6,13 @@ namespace OnlineShop.Application.Features.Authentication.Commands.ChangePassword
 public sealed class ChangePasswordCommandHandler
     : ICommandHandler<ChangePasswordCommand, IdentityOperationResult>
 {
-    private readonly IUserIdentityService _userIdentityService;
+    private readonly IUserPasswordManagementService
+        _passwordManagementService;
 
     public ChangePasswordCommandHandler(
-        IUserIdentityService userIdentityService)
+        IUserPasswordManagementService passwordManagementService)
     {
-        _userIdentityService = userIdentityService;
+        _passwordManagementService = passwordManagementService;
     }
 
     public async Task<IdentityOperationResult> Handle(
@@ -20,11 +21,11 @@ public sealed class ChangePasswordCommandHandler
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        // Change user password
-        return await _userIdentityService.ChangePasswordAsync(
-            command.UserId,
-            command.CurrentPassword,
-            command.NewPassword,
-            cancellationToken);
+        return await _passwordManagementService
+            .ChangePasswordAndRevokeSessionsAsync(
+                command.UserId,
+                command.CurrentPassword,
+                command.NewPassword,
+                cancellationToken);
     }
 }

@@ -91,9 +91,9 @@ public sealed class UserIdentityService : IUserIdentityService
     }
 
     public async Task<IdentityAuthenticationResult> AuthenticateAsync(
-        string identifier,
-        string password,
-        CancellationToken cancellationToken = default)
+    string identifier,
+    string password,
+    CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -126,6 +126,10 @@ public sealed class UserIdentityService : IUserIdentityService
                 Roles: Array.Empty<string>());
         }
 
+        // Capture initial security stamp
+        var initialSecurityStamp =
+            await _userManager.GetSecurityStampAsync(user);
+
         // Check password and lockout
         var result = await _signInManager.CheckPasswordSignInAsync(
             user,
@@ -145,8 +149,38 @@ public sealed class UserIdentityService : IUserIdentityService
                 Roles: Array.Empty<string>());
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Read the latest security stamp directly from database
+        var currentSecurityStamp = await _dbContext.Users
+            .AsNoTracking()
+            .Where(x => x.Id == user.Id)
+            .Select(x => x.SecurityStamp)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        // Reject authentication if security stamp changed
+        if (currentSecurityStamp == null ||
+            !string.Equals(
+                initialSecurityStamp,
+                currentSecurityStamp,
+                StringComparison.Ordinal))
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Get user roles
         var roles = await _userManager.GetRolesAsync(user);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Authentication succeeded
         return new IdentityAuthenticationResult(
@@ -156,7 +190,8 @@ public sealed class UserIdentityService : IUserIdentityService
             UserId: user.Id,
             UserName: user.UserName,
             Email: user.Email,
-            Roles: roles.ToArray());
+            Roles: roles.ToArray(),
+            SecurityStamp: initialSecurityStamp);
     }
 
     public async Task<IdentityAuthenticationResult> GetUserForTokenAsync(
