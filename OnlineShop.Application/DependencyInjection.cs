@@ -10,6 +10,9 @@ using OnlineShop.Application.Features.Cart.Commands.UpdateCartItemQuantity;
 using OnlineShop.Application.Features.Cart.Queries.GetCart;
 using OnlineShop.Application.Features.Authentication.Commands.Register;
 using OnlineShop.Application.Features.Authentication.Commands.Login;
+using OnlineShop.Application.Features.Authentication.Commands.ChangePassword;
+using OnlineShop.Application.Features.Authentication.Commands.ForgotPassword;
+using OnlineShop.Application.Features.Authentication.Commands.ResetPassword;
 
 namespace OnlineShop.Application;
 
@@ -21,6 +24,9 @@ public static class DependencyInjection
         services.AddValidatorsFromAssemblyContaining<RegisterRequestDtoValidator>();
         services.AddScoped<RegisterUserCommandHandler>();
         services.AddScoped<LoginUserCommandHandler>();
+        services.AddScoped<ChangePasswordCommandHandler>();
+        services.AddScoped<ForgotPasswordCommandHandler>();
+        services.AddScoped<ResetPasswordCommandHandler>();
         services.AddScoped<GetCartQueryHandler>();
         services.AddScoped<AddCartItemCommandHandler>();
         services.AddScoped<UpdateCartItemQuantityCommandHandler>();

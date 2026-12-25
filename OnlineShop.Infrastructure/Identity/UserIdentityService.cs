@@ -153,4 +153,101 @@ public sealed class UserIdentityService : IUserIdentityService
             Email: user.Email,
             Roles: roles.ToArray());
     }
+    public async Task<IdentityOperationResult> ChangePasswordAsync(
+    string userId,
+    string currentPassword,
+    string newPassword,
+    CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(currentPassword);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user
+        var user = await _userManager.FindByIdAsync(userId);
+
+        if (user == null)
+        {
+            return new IdentityOperationResult(
+                Succeeded: false,
+                UserId: null,
+                Errors: new[] { "کاربر موردنظر پیدا نشد." });
+        }
+
+        // Change password
+        var result = await _userManager.ChangePasswordAsync(
+            user,
+            currentPassword,
+            newPassword);
+
+        return new IdentityOperationResult(
+            Succeeded: result.Succeeded,
+            UserId: result.Succeeded ? user.Id : null,
+            Errors: result.Errors
+                .Select(error => error.Description)
+                .ToArray());
+    }
+    public async Task<string?> GeneratePasswordResetTokenAsync(
+        string email,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by email
+        var user = await _userManager.FindByEmailAsync(email.Trim());
+
+        // User not found
+        if (user == null)
+        {
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Generate password reset token
+        return await _userManager.GeneratePasswordResetTokenAsync(user);
+    }
+    public async Task<IdentityOperationResult> ResetPasswordAsync(
+    string email,
+    string token,
+    string newPassword,
+    CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by email
+        var user = await _userManager.FindByEmailAsync(email.Trim());
+
+        // User not found
+        if (user == null)
+        {
+            return new IdentityOperationResult(
+                Succeeded: false,
+                UserId: null,
+                Errors: new[] { "درخواست بازنشانی رمز عبور معتبر نیست." });
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Reset password using Identity
+        var result = await _userManager.ResetPasswordAsync(
+            user,
+            token,
+            newPassword);
+
+        return new IdentityOperationResult(
+            Succeeded: result.Succeeded,
+            UserId: result.Succeeded ? user.Id : null,
+            Errors: result.Errors
+                .Select(error => error.Description)
+                .ToArray());
+    }
 }

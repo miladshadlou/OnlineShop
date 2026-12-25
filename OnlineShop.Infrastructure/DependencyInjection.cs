@@ -13,6 +13,9 @@ using OnlineShop.Infrastructure.Identity;
 
 using OnlineShop.Application.Abstractions.Identity;
 
+using OnlineShop.Application.Abstractions.Email;
+using OnlineShop.Infrastructure.Email;
+
 namespace OnlineShop.Infrastructure;
 
 public static class DependencyInjection
@@ -50,6 +53,11 @@ public static class DependencyInjection
 
         services.AddScoped<IUserIdentityService, UserIdentityService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddOptions<SmtpOptions>()
+            .Bind(configuration.GetSection(SmtpOptions.SectionName));
+        services.AddOptions<PasswordResetOptions>()
+            .Bind(configuration.GetSection(PasswordResetOptions.SectionName));
+        services.AddScoped<IPasswordResetEmailSender, PasswordResetEmailSender>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
