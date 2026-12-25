@@ -12,14 +12,21 @@ public interface IUserIdentityService
         string identifier,
         string password,
         CancellationToken cancellationToken = default);
+
+    Task<IdentityAuthenticationResult> GetUserForTokenAsync(
+        string userId,
+        CancellationToken cancellationToken = default);
+
     Task<IdentityOperationResult> ChangePasswordAsync(
         string userId,
         string currentPassword,
         string newPassword,
         CancellationToken cancellationToken = default);
+
     Task<string?> GeneratePasswordResetTokenAsync(
         string email,
         CancellationToken cancellationToken = default);
+
     Task<IdentityOperationResult> ResetPasswordAsync(
         string email,
         string token,

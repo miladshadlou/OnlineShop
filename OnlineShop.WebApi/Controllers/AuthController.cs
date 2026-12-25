@@ -1,4 +1,5 @@
-﻿using FluentValidation;
+﻿
+using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
@@ -10,6 +11,8 @@ using OnlineShop.Application.Features.Authentication.Commands.Login;
 using OnlineShop.Application.Features.Authentication.Commands.ChangePassword;
 using OnlineShop.Application.Features.Authentication.Commands.ForgotPassword;
 using OnlineShop.Application.Features.Authentication.Commands.ResetPassword;
+using OnlineShop.Application.Features.Authentication.Commands.Refresh;
+using OnlineShop.Application.Features.Authentication.Commands.Logout;
 
 namespace OnlineShop.WebApi.Controllers;
 
@@ -22,14 +25,22 @@ public class AuthController : ControllerBase
 
     private readonly IValidator<RegisterRequestDto> _registerValidator;
     private readonly IValidator<LoginRequestDto> _loginValidator;
+
     private readonly ChangePasswordCommandHandler _changePasswordHandler;
     private readonly IValidator<ChangePasswordRequestDto> _changePasswordValidator;
 
     private readonly ForgotPasswordCommandHandler _forgotPasswordHandler;
     private readonly IValidator<ForgotPasswordRequestDto> _forgotPasswordValidator;
-    private readonly ILogger<AuthController> _logger;
+
     private readonly ResetPasswordCommandHandler _resetPasswordHandler;
     private readonly IValidator<ResetPasswordRequestDto> _resetPasswordValidator;
+
+    private readonly RefreshUserCommandHandler _refreshHandler;
+    private readonly IValidator<RefreshTokenRequestDto> _refreshValidator;
+
+    private readonly LogoutUserCommandHandler _logoutHandler;
+
+    private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         RegisterUserCommandHandler registerHandler,
@@ -40,21 +51,32 @@ public class AuthController : ControllerBase
         IValidator<ChangePasswordRequestDto> changePasswordValidator,
         ForgotPasswordCommandHandler forgotPasswordHandler,
         IValidator<ForgotPasswordRequestDto> forgotPasswordValidator,
-        ILogger<AuthController> logger,
         ResetPasswordCommandHandler resetPasswordHandler,
-        IValidator<ResetPasswordRequestDto> resetPasswordValidator)
+        IValidator<ResetPasswordRequestDto> resetPasswordValidator,
+        RefreshUserCommandHandler refreshHandler,
+        IValidator<RefreshTokenRequestDto> refreshValidator,
+        LogoutUserCommandHandler logoutHandler,
+        ILogger<AuthController> logger)
     {
         _registerHandler = registerHandler;
         _loginHandler = loginHandler;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
+
         _changePasswordHandler = changePasswordHandler;
         _changePasswordValidator = changePasswordValidator;
+
         _forgotPasswordHandler = forgotPasswordHandler;
         _forgotPasswordValidator = forgotPasswordValidator;
-        _logger = logger;
+
         _resetPasswordHandler = resetPasswordHandler;
         _resetPasswordValidator = resetPasswordValidator;
+
+        _refreshHandler = refreshHandler;
+        _refreshValidator = refreshValidator;
+        _logoutHandler = logoutHandler;
+
+        _logger = logger;
     }
 
     [HttpPost("register")]
@@ -63,7 +85,6 @@ public class AuthController : ControllerBase
         [FromBody] RegisterRequestDto request,
         CancellationToken cancellationToken)
     {
-        // Validate request
         var validationResult = await _registerValidator.ValidateAsync(
             request,
             cancellationToken);
@@ -73,18 +94,15 @@ public class AuthController : ControllerBase
             return CreateValidationErrorResponse(validationResult);
         }
 
-        // Create command
         var command = new RegisterUserCommand(
             request.UserName,
             request.Email,
             request.Password);
 
-        // Execute registration
         var result = await _registerHandler.Handle(
             command,
             cancellationToken);
 
-        // Handle Identity errors
         if (!result.Succeeded)
         {
             return BadRequest(new
@@ -94,7 +112,6 @@ public class AuthController : ControllerBase
             });
         }
 
-        // Registration successful
         return StatusCode(
             StatusCodes.Status201Created,
             new
@@ -110,7 +127,6 @@ public class AuthController : ControllerBase
         [FromBody] LoginRequestDto request,
         CancellationToken cancellationToken)
     {
-        // Validate request
         var validationResult = await _loginValidator.ValidateAsync(
             request,
             cancellationToken);
@@ -120,14 +136,12 @@ public class AuthController : ControllerBase
             return CreateValidationErrorResponse(validationResult);
         }
 
-        // Create command
         var command = new LoginUserCommand(
             request.Identifier,
             request.Password);
 
         try
         {
-            // Execute login
             var result = await _loginHandler.Handle(
                 command,
                 cancellationToken);
@@ -142,13 +156,13 @@ public class AuthController : ControllerBase
             });
         }
     }
+
     [HttpPost("change-password")]
     [Authorize]
     public async Task<IActionResult> ChangePassword(
         [FromBody] ChangePasswordRequestDto request,
         CancellationToken cancellationToken)
     {
-        // Validate request
         var validationResult = await _changePasswordValidator.ValidateAsync(
             request,
             cancellationToken);
@@ -158,7 +172,6 @@ public class AuthController : ControllerBase
             return CreateValidationErrorResponse(validationResult);
         }
 
-        // Get authenticated user ID
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrWhiteSpace(userId))
@@ -166,13 +179,11 @@ public class AuthController : ControllerBase
             return Unauthorized();
         }
 
-        // Create command
         var command = new ChangePasswordCommand(
             userId,
             request.CurrentPassword,
             request.NewPassword);
 
-        // Execute password change
         var result = await _changePasswordHandler.Handle(
             command,
             cancellationToken);
@@ -203,13 +214,13 @@ public class AuthController : ControllerBase
                 .ToArray()
         });
     }
+
     [HttpPost("forgot-password")]
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword(
         [FromBody] ForgotPasswordRequestDto request,
         CancellationToken cancellationToken)
     {
-        // Validate request
         var validationResult = await _forgotPasswordValidator.ValidateAsync(
             request,
             cancellationToken);
@@ -219,12 +230,10 @@ public class AuthController : ControllerBase
             return CreateValidationErrorResponse(validationResult);
         }
 
-        // Create command
         var command = new ForgotPasswordCommand(request.Email);
 
         try
         {
-            // Execute forgot password
             await _forgotPasswordHandler.Handle(
                 command,
                 cancellationToken);
@@ -236,25 +245,23 @@ public class AuthController : ControllerBase
         }
         catch (Exception exception)
         {
-            // Log the error without exposing account information
             _logger.LogError(
                 exception,
                 "Password reset request processing failed.");
         }
 
-        // Always return the same response
         return Ok(new
         {
             message = "اگر حسابی با این ایمیل وجود داشته باشد، لینک بازیابی برای شما ارسال خواهد شد."
         });
     }
+
     [HttpPost("reset-password")]
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequestDto request,
         CancellationToken cancellationToken)
     {
-        // Validate request
         var validationResult = await _resetPasswordValidator.ValidateAsync(
             request,
             cancellationToken);
@@ -264,13 +271,11 @@ public class AuthController : ControllerBase
             return CreateValidationErrorResponse(validationResult);
         }
 
-        // Create command
         var command = new ResetPasswordCommand(
             request.Email,
             request.Token,
             request.NewPassword);
 
-        // Execute password reset
         var result = await _resetPasswordHandler.Handle(
             command,
             cancellationToken);
@@ -282,6 +287,65 @@ public class AuthController : ControllerBase
                 message = "درخواست بازنشانی رمز عبور معتبر نیست یا منقضی شده است."
             });
         }
+
+        return NoContent();
+    }
+
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Refresh(
+        [FromBody] RefreshTokenRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var validationResult = await _refreshValidator.ValidateAsync(
+            request,
+            cancellationToken);
+
+        if (!validationResult.IsValid)
+        {
+            return CreateValidationErrorResponse(validationResult);
+        }
+
+        var command = new RefreshUserCommand(request.RefreshToken);
+
+        try
+        {
+            var result = await _refreshHandler.Handle(
+                command,
+                cancellationToken);
+
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized(new
+            {
+                message = "رفرش توکن نامعتبر یا منقضی شده است."
+            });
+        }
+    }
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public async Task<IActionResult> Logout(
+        [FromBody] RefreshTokenRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var validationResult = await _refreshValidator.ValidateAsync(
+            request,
+            cancellationToken);
+
+        if (!validationResult.IsValid)
+        {
+            return CreateValidationErrorResponse(validationResult);
+        }
+
+        var command = new LogoutUserCommand(
+            request.RefreshToken);
+
+        await _logoutHandler.Handle(
+            command,
+            cancellationToken);
 
         return NoContent();
     }

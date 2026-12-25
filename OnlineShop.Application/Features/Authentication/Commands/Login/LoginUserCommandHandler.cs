@@ -11,12 +11,16 @@ public sealed class LoginUserCommandHandler
     private readonly IUserIdentityService _userIdentityService;
     private readonly IJwtTokenService _jwtTokenService;
 
+    private readonly IRefreshTokenService _refreshTokenService;
+
     public LoginUserCommandHandler(
-        IUserIdentityService userIdentityService,
-        IJwtTokenService jwtTokenService)
+    IUserIdentityService userIdentityService,
+    IJwtTokenService jwtTokenService,
+    IRefreshTokenService refreshTokenService)
     {
         _userIdentityService = userIdentityService;
         _jwtTokenService = jwtTokenService;
+        _refreshTokenService = refreshTokenService;
     }
 
     public async Task<AuthResponseDto> Handle(
@@ -55,6 +59,10 @@ public sealed class LoginUserCommandHandler
             authResult.Email,
             authResult.Roles);
 
+        var refreshTokenResult = await _refreshTokenService.CreateAsync(
+            authResult.UserId,
+            cancellationToken);
+
         // Create response
         return new AuthResponseDto
         {
@@ -63,6 +71,8 @@ public sealed class LoginUserCommandHandler
             Email = authResult.Email ?? string.Empty,
             AccessToken = tokenResult.AccessToken,
             ExpiresAtUtc = tokenResult.ExpiresAtUtc,
+            RefreshToken = refreshTokenResult.RefreshToken,
+            RefreshTokenExpiresAtUtc = refreshTokenResult.ExpiresAtUtc,
             Roles = authResult.Roles
         };
     }

@@ -1,7 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Identity;
-using OnlineShop.Application.Abstractions.Identity;
 using Microsoft.EntityFrameworkCore;
+
+using OnlineShop.Application.Abstractions.Identity;
 using OnlineShop.Infrastructure.Persistence;
 
 namespace OnlineShop.Infrastructure.Identity;
@@ -12,17 +13,17 @@ public sealed class UserIdentityService : IUserIdentityService
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly OnlineShopDbContext _dbContext;
 
+    private const string CustomerRole = "Customer";
+
     public UserIdentityService(
-    UserManager<ApplicationUser> userManager,
-    SignInManager<ApplicationUser> signInManager,
-    OnlineShopDbContext dbContext)
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
+        OnlineShopDbContext dbContext)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _dbContext = dbContext;
     }
-
-    private const string CustomerRole = "Customer";
 
     public async Task<IdentityOperationResult> CreateUserAsync(
         string userName,
@@ -59,6 +60,8 @@ public sealed class UserIdentityService : IUserIdentityService
                     .ToArray());
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Assign default role
         var roleResult = await _userManager.AddToRoleAsync(
             user,
@@ -75,6 +78,8 @@ public sealed class UserIdentityService : IUserIdentityService
                     .Select(error => error.Description)
                     .ToArray());
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Commit transaction
         await transaction.CommitAsync(cancellationToken);
@@ -153,11 +158,86 @@ public sealed class UserIdentityService : IUserIdentityService
             Email: user.Email,
             Roles: roles.ToArray());
     }
+
+    public async Task<IdentityAuthenticationResult> GetUserForTokenAsync(
+        string userId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by ID
+        var user = await _userManager.FindByIdAsync(userId);
+
+        // User not found
+        if (user == null)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        // Check whether user is locked out
+        var isLockedOut = await _userManager.IsLockedOutAsync(user);
+
+        if (isLockedOut)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: true,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Check whether user is allowed to sign in
+        var canSignIn = await _signInManager.CanSignInAsync(user);
+
+        if (!canSignIn)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: true,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Get current user roles
+        var roles = await _userManager.GetRolesAsync(user);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Return current user information
+        return new IdentityAuthenticationResult(
+            Succeeded: true,
+            IsLockedOut: false,
+            IsNotAllowed: false,
+            UserId: user.Id,
+            UserName: user.UserName,
+            Email: user.Email,
+            Roles: roles.ToArray());
+    }
+
     public async Task<IdentityOperationResult> ChangePasswordAsync(
-    string userId,
-    string currentPassword,
-    string newPassword,
-    CancellationToken cancellationToken = default)
+        string userId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         ArgumentException.ThrowIfNullOrWhiteSpace(currentPassword);
@@ -189,6 +269,7 @@ public sealed class UserIdentityService : IUserIdentityService
                 .Select(error => error.Description)
                 .ToArray());
     }
+
     public async Task<string?> GeneratePasswordResetTokenAsync(
         string email,
         CancellationToken cancellationToken = default)
@@ -211,11 +292,12 @@ public sealed class UserIdentityService : IUserIdentityService
         // Generate password reset token
         return await _userManager.GeneratePasswordResetTokenAsync(user);
     }
+
     public async Task<IdentityOperationResult> ResetPasswordAsync(
-    string email,
-    string token,
-    string newPassword,
-    CancellationToken cancellationToken = default)
+        string email,
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);

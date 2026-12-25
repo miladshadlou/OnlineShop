@@ -3,17 +3,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using Microsoft.AspNetCore.Identity;
+
 using OnlineShop.Application.Abstractions;
 using OnlineShop.Application.Abstractions.Repositories;
+using OnlineShop.Application.Abstractions.Identity;
+using OnlineShop.Application.Abstractions.Email;
+
 using OnlineShop.Infrastructure.Persistence;
 using OnlineShop.Infrastructure.Persistence.Repositories;
-
-using Microsoft.AspNetCore.Identity;
 using OnlineShop.Infrastructure.Identity;
-
-using OnlineShop.Application.Abstractions.Identity;
-
-using OnlineShop.Application.Abstractions.Email;
 using OnlineShop.Infrastructure.Email;
 
 namespace OnlineShop.Infrastructure;
@@ -51,13 +50,27 @@ public static class DependencyInjection
         .AddSignInManager()
         .AddDefaultTokenProviders();
 
-        services.AddScoped<IUserIdentityService, UserIdentityService>();
-        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddOptions<RefreshTokenOptions>()
+            .Bind(configuration.GetSection(RefreshTokenOptions.SectionName))
+            .Validate(
+                options => options.IdleLifetimeDays > 0,
+                "IdleLifetimeDays must be greater than zero.")
+            .Validate(
+                options => options.AbsoluteLifetimeDays >= options.IdleLifetimeDays,
+                "AbsoluteLifetimeDays must be greater than or equal to IdleLifetimeDays.")
+            .ValidateOnStart();
+
         services.AddOptions<SmtpOptions>()
             .Bind(configuration.GetSection(SmtpOptions.SectionName));
+
         services.AddOptions<PasswordResetOptions>()
             .Bind(configuration.GetSection(PasswordResetOptions.SectionName));
+
+        services.AddScoped<IUserIdentityService, UserIdentityService>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<IPasswordResetEmailSender, PasswordResetEmailSender>();
+
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
