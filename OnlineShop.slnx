@@ -15,5 +15,6 @@
   </Folder>
   <Folder Name="/Test/">
     <Project Path="tests/OnlineShop.Domain.Tests/OnlineShop.Domain.Tests.csproj" Id="7e149855-32ed-4a49-9dfa-acdfd269c7af" />
+    <Project Path="tests/OnlineShop.Infrastructure.Tests/OnlineShop.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>

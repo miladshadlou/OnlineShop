@@ -23,11 +23,40 @@ public sealed class RefreshTokenService : IRefreshTokenService
     // Create initial refresh token
     public async Task<RefreshTokenIssueResult> CreateAsync(
         string userId,
+        string expectedSecurityStamp,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSecurityStamp);
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(
+                cancellationToken);
+
+        // Acquire exclusive lock for this user
+        await AcquireUserLockAsync(
+            userId,
+            cancellationToken);
+
+        // Read the latest security stamp directly from database
+        var currentSecurityStamp = await _dbContext.Users
+            .AsNoTracking()
+            .Where(x => x.Id == userId)
+            .Select(x => x.SecurityStamp)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        // Reject token issuance if security stamp has changed
+        if (currentSecurityStamp == null ||
+            !string.Equals(
+                expectedSecurityStamp,
+                currentSecurityStamp,
+                StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException(
+                "User authentication is no longer valid.");
+        }
 
         var now = DateTime.UtcNow;
 
@@ -60,6 +89,9 @@ public sealed class RefreshTokenService : IRefreshTokenService
         _dbContext.RefreshTokens.Add(tokenEntity);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        // Commit transaction
+        await transaction.CommitAsync(cancellationToken);
 
         // Return raw token only to client
         return new RefreshTokenIssueResult(
@@ -95,16 +127,14 @@ public sealed class RefreshTokenService : IRefreshTokenService
             return Failure(RefreshTokenFailureReason.Invalid);
         }
 
-        var now = DateTime.UtcNow;
-
         // Detect reuse of an already rotated token
         if (existingToken.RevokedAtUtc.HasValue)
         {
             if (existingToken.ReplacedByTokenHash != null)
             {
-                await RevokeFamilyAsync(
+                await RevokeFamilyWithUserLockAsync(
                     existingToken.TokenFamilyId,
-                    now,
+                    existingToken.UserId,
                     cancellationToken);
 
                 return Failure(
@@ -124,54 +154,69 @@ public sealed class RefreshTokenService : IRefreshTokenService
             existingToken.ExpiresAtUtc,
             DateTimeKind.Utc);
 
-        // Check absolute family expiration
-        if (familyExpiresAtUtc <= now)
-        {
-            return Failure(
-                RefreshTokenFailureReason.FamilyExpired);
-        }
-
-        // Check individual token expiration
-        if (currentTokenExpiresAtUtc <= now)
-        {
-            return Failure(RefreshTokenFailureReason.Expired);
-        }
-
-        // Generate replacement token
-        var newRefreshToken = RefreshTokenCryptography.GenerateToken();
-
-        var newTokenHash = RefreshTokenCryptography.HashToken(
-            newRefreshToken);
-
-        var newExpiresAtUtc = GetTokenExpiration(
-            now,
-            familyExpiresAtUtc);
-
-        var replacementToken = new RefreshToken(
-            existingToken.UserId,
-            newTokenHash,
-            existingToken.TokenFamilyId,
-            now,
-            newExpiresAtUtc,
-            familyExpiresAtUtc);
-
-        var affectedRows = 0;
+        DateTime rotationTimeUtc;
 
         // Atomically revoke old token and insert replacement
         await using (var transaction =
             await _dbContext.Database.BeginTransactionAsync(
                 cancellationToken))
         {
+            // Acquire exclusive lock for this user
+            await AcquireUserLockAsync(
+                existingToken.UserId,
+                cancellationToken);
+
+            // Capture current time after acquiring the lock
+            rotationTimeUtc = DateTime.UtcNow;
+
+            // Check absolute family expiration
+            if (familyExpiresAtUtc <= rotationTimeUtc)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return Failure(
+                    RefreshTokenFailureReason.FamilyExpired);
+            }
+
+            // Check individual token expiration
+            if (currentTokenExpiresAtUtc <= rotationTimeUtc)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return Failure(RefreshTokenFailureReason.Expired);
+            }
+
+            // Generate replacement token
+            var newRefreshToken =
+                RefreshTokenCryptography.GenerateToken();
+
+            var newTokenHash =
+                RefreshTokenCryptography.HashToken(newRefreshToken);
+
+            var newExpiresAtUtc = GetTokenExpiration(
+                rotationTimeUtc,
+                familyExpiresAtUtc);
+
+            var replacementToken = new RefreshToken(
+                existingToken.UserId,
+                newTokenHash,
+                existingToken.TokenFamilyId,
+                rotationTimeUtc,
+                newExpiresAtUtc,
+                familyExpiresAtUtc);
+
             // Conditional update prevents concurrent rotation
-            affectedRows = await _dbContext.RefreshTokens
+            var affectedRows = await _dbContext.RefreshTokens
                 .Where(x =>
                     x.Id == existingToken.Id &&
                     x.RevokedAtUtc == null &&
-                    x.ExpiresAtUtc > now &&
-                    x.FamilyExpiresAtUtc > now)
+                    x.ExpiresAtUtc > rotationTimeUtc &&
+                    x.FamilyExpiresAtUtc > rotationTimeUtc)
                 .ExecuteUpdateAsync(
                     setters => setters
-                        .SetProperty(x => x.RevokedAtUtc, now)
+                        .SetProperty(
+                            x => x.RevokedAtUtc,
+                            rotationTimeUtc)
                         .SetProperty(
                             x => x.ReplacedByTokenHash,
                             newTokenHash),
@@ -195,14 +240,14 @@ public sealed class RefreshTokenService : IRefreshTokenService
                     FailureReason: RefreshTokenFailureReason.None);
             }
 
-            // Another request may have already rotated this token.
+            // Another request may have already rotated or revoked this token.
             await transaction.RollbackAsync(CancellationToken.None);
         }
 
         // Transaction has been disposed before checking the latest state.
         return await ResolveFailedRotationAsync(
             existingToken.Id,
-            now,
+            rotationTimeUtc,
             cancellationToken);
     }
 
@@ -232,12 +277,58 @@ public sealed class RefreshTokenService : IRefreshTokenService
             return false;
         }
 
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(
+                cancellationToken);
+
+        // Acquire exclusive lock for this user
+        await AcquireUserLockAsync(
+            existingToken.UserId,
+            cancellationToken);
+
         var affectedRows = await RevokeFamilyAsync(
             existingToken.TokenFamilyId,
             DateTime.UtcNow,
             cancellationToken);
 
+        await transaction.CommitAsync(cancellationToken);
+
         return affectedRows > 0;
+    }
+
+    // Revoke all refresh tokens belonging to a user
+    public async Task<int> RevokeAllForUserAsync(
+        string userId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(
+                cancellationToken);
+
+        // Acquire exclusive lock for this user
+        await AcquireUserLockAsync(
+            userId,
+            cancellationToken);
+
+        var revokedAtUtc = DateTime.UtcNow;
+
+        var affectedRows = await _dbContext.RefreshTokens
+            .Where(x =>
+                x.UserId == userId &&
+                x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    x => x.RevokedAtUtc,
+                    revokedAtUtc),
+                cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return affectedRows;
     }
 
     // Resolve a failed conditional rotation
@@ -263,9 +354,9 @@ public sealed class RefreshTokenService : IRefreshTokenService
         {
             if (currentToken.ReplacedByTokenHash != null)
             {
-                await RevokeFamilyAsync(
+                await RevokeFamilyWithUserLockAsync(
                     currentToken.TokenFamilyId,
-                    now,
+                    currentToken.UserId,
                     cancellationToken);
 
                 return Failure(
@@ -312,6 +403,65 @@ public sealed class RefreshTokenService : IRefreshTokenService
                     x => x.RevokedAtUtc,
                     revokedAtUtc),
                 cancellationToken);
+    }
+
+    // Revoke a token family using the user's exclusive lock
+    private async Task<int> RevokeFamilyWithUserLockAsync(
+        Guid tokenFamilyId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction =
+            await _dbContext.Database.BeginTransactionAsync(
+                cancellationToken);
+
+        await AcquireUserLockAsync(
+            userId,
+            cancellationToken);
+
+        var revokedAtUtc = DateTime.UtcNow;
+
+        var affectedRows = await RevokeFamilyAsync(
+            tokenFamilyId,
+            revokedAtUtc,
+            cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return affectedRows;
+    }
+
+    // Acquire an exclusive transaction-owned lock for a user
+    private async Task AcquireUserLockAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        if (_dbContext.Database.CurrentTransaction == null)
+        {
+            throw new InvalidOperationException(
+                "User lock must be acquired inside an active transaction.");
+        }
+
+        var resource = $"OnlineShop:RefreshTokens:User:{userId}";
+
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            DECLARE @LockResult int;
+
+            EXEC @LockResult = sys.sp_getapplock
+                @Resource = {resource},
+                @LockMode = 'Exclusive',
+                @LockOwner = 'Transaction',
+                @LockTimeout = 15000;
+
+            IF @LockResult < 0
+            BEGIN
+                THROW 51000, 'Could not acquire refresh token user lock.', 1;
+            END;
+            """,
+            cancellationToken);
     }
 
     // Calculate expiration without exceeding family lifetime

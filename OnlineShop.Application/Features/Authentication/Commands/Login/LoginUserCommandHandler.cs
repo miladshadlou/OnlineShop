@@ -44,7 +44,8 @@ public sealed class LoginUserCommandHandler
 
         // Validate authentication result
         if (string.IsNullOrWhiteSpace(authResult.UserId) ||
-            string.IsNullOrWhiteSpace(authResult.UserName))
+            string.IsNullOrWhiteSpace(authResult.UserName) ||
+            string.IsNullOrWhiteSpace(authResult.SecurityStamp))
         {
             throw new InvalidOperationException(
                 "Authentication result contains invalid user information.");
@@ -61,6 +62,7 @@ public sealed class LoginUserCommandHandler
 
         var refreshTokenResult = await _refreshTokenService.CreateAsync(
             authResult.UserId,
+            authResult.SecurityStamp,
             cancellationToken);
 
         // Create response

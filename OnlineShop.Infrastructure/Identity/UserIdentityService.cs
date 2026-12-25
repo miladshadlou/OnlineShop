@@ -1,7 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Identity;
-using OnlineShop.Application.Abstractions.Identity;
 using Microsoft.EntityFrameworkCore;
+
+using OnlineShop.Application.Abstractions.Identity;
 using OnlineShop.Infrastructure.Persistence;
 
 namespace OnlineShop.Infrastructure.Identity;
@@ -12,17 +13,17 @@ public sealed class UserIdentityService : IUserIdentityService
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly OnlineShopDbContext _dbContext;
 
+    private const string CustomerRole = "Customer";
+
     public UserIdentityService(
-    UserManager<ApplicationUser> userManager,
-    SignInManager<ApplicationUser> signInManager,
-    OnlineShopDbContext dbContext)
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
+        OnlineShopDbContext dbContext)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _dbContext = dbContext;
     }
-
-    private const string CustomerRole = "Customer";
 
     public async Task<IdentityOperationResult> CreateUserAsync(
         string userName,
@@ -90,9 +91,9 @@ public sealed class UserIdentityService : IUserIdentityService
     }
 
     public async Task<IdentityAuthenticationResult> AuthenticateAsync(
-        string identifier,
-        string password,
-        CancellationToken cancellationToken = default)
+    string identifier,
+    string password,
+    CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -125,6 +126,10 @@ public sealed class UserIdentityService : IUserIdentityService
                 Roles: Array.Empty<string>());
         }
 
+        // Capture initial security stamp
+        var initialSecurityStamp =
+            await _userManager.GetSecurityStampAsync(user);
+
         // Check password and lockout
         var result = await _signInManager.CheckPasswordSignInAsync(
             user,
@@ -144,8 +149,38 @@ public sealed class UserIdentityService : IUserIdentityService
                 Roles: Array.Empty<string>());
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Read the latest security stamp directly from database
+        var currentSecurityStamp = await _dbContext.Users
+            .AsNoTracking()
+            .Where(x => x.Id == user.Id)
+            .Select(x => x.SecurityStamp)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        // Reject authentication if security stamp changed
+        if (currentSecurityStamp == null ||
+            !string.Equals(
+                initialSecurityStamp,
+                currentSecurityStamp,
+                StringComparison.Ordinal))
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Get user roles
         var roles = await _userManager.GetRolesAsync(user);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Authentication succeeded
         return new IdentityAuthenticationResult(
@@ -155,7 +190,8 @@ public sealed class UserIdentityService : IUserIdentityService
             UserId: user.Id,
             UserName: user.UserName,
             Email: user.Email,
-            Roles: roles.ToArray());
+            Roles: roles.ToArray(),
+            SecurityStamp: initialSecurityStamp);
     }
 
     public async Task<IdentityAuthenticationResult> GetUserForTokenAsync(
@@ -181,8 +217,6 @@ public sealed class UserIdentityService : IUserIdentityService
                 Email: null,
                 Roles: Array.Empty<string>());
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
 
         // Check whether user is locked out
         var isLockedOut = await _userManager.IsLockedOutAsync(user);
@@ -232,5 +266,105 @@ public sealed class UserIdentityService : IUserIdentityService
             UserName: user.UserName,
             Email: user.Email,
             Roles: roles.ToArray());
+    }
+
+    public async Task<IdentityOperationResult> ChangePasswordAsync(
+        string userId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(currentPassword);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user
+        var user = await _userManager.FindByIdAsync(userId);
+
+        if (user == null)
+        {
+            return new IdentityOperationResult(
+                Succeeded: false,
+                UserId: null,
+                Errors: new[] { "کاربر موردنظر پیدا نشد." });
+        }
+
+        // Change password
+        var result = await _userManager.ChangePasswordAsync(
+            user,
+            currentPassword,
+            newPassword);
+
+        return new IdentityOperationResult(
+            Succeeded: result.Succeeded,
+            UserId: result.Succeeded ? user.Id : null,
+            Errors: result.Errors
+                .Select(error => error.Description)
+                .ToArray());
+    }
+
+    public async Task<string?> GeneratePasswordResetTokenAsync(
+        string email,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by email
+        var user = await _userManager.FindByEmailAsync(email.Trim());
+
+        // User not found
+        if (user == null)
+        {
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Generate password reset token
+        return await _userManager.GeneratePasswordResetTokenAsync(user);
+    }
+
+    public async Task<IdentityOperationResult> ResetPasswordAsync(
+        string email,
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newPassword);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by email
+        var user = await _userManager.FindByEmailAsync(email.Trim());
+
+        // User not found
+        if (user == null)
+        {
+            return new IdentityOperationResult(
+                Succeeded: false,
+                UserId: null,
+                Errors: new[] { "درخواست بازنشانی رمز عبور معتبر نیست." });
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Reset password using Identity
+        var result = await _userManager.ResetPasswordAsync(
+            user,
+            token,
+            newPassword);
+
+        return new IdentityOperationResult(
+            Succeeded: result.Succeeded,
+            UserId: result.Succeeded ? user.Id : null,
+            Errors: result.Errors
+                .Select(error => error.Description)
+                .ToArray());
     }
 }

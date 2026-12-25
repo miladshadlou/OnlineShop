@@ -7,4 +7,5 @@ public sealed record IdentityAuthenticationResult(
     string? UserId,
     string? UserName,
     string? Email,
-    IReadOnlyCollection<string> Roles);
+    IReadOnlyCollection<string> Roles,
+    string? SecurityStamp = null);
