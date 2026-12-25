@@ -48,8 +48,19 @@ public static class DependencyInjection
         .AddSignInManager()
         .AddDefaultTokenProviders();
 
+        services.AddOptions<RefreshTokenOptions>()
+        .Bind(configuration.GetSection(RefreshTokenOptions.SectionName))
+        .Validate(
+            options => options.IdleLifetimeDays > 0,
+        "IdleLifetimeDays must be greater than zero.")
+        .Validate(
+            options => options.AbsoluteLifetimeDays >= options.IdleLifetimeDays,
+        "AbsoluteLifetimeDays must be greater than or equal to IdleLifetimeDays.")
+        .ValidateOnStart();
+
         services.AddScoped<IUserIdentityService, UserIdentityService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();

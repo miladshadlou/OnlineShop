@@ -2,9 +2,9 @@
 
 public class AuthResponseDto
 {
-   public string UserId { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
 
-    public string UserName {  get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
 
     public string Email { get; set; } = string.Empty;
 
@@ -12,6 +12,10 @@ public class AuthResponseDto
 
     public DateTime ExpiresAtUtc { get; set; }
 
+    public string RefreshToken { get; set; } = string.Empty;
+
+    public DateTime RefreshTokenExpiresAtUtc { get; set; }
+
     public IReadOnlyCollection<string> Roles { get; set; }
-    = Array.Empty<string>();
+        = Array.Empty<string>();
 }

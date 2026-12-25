@@ -12,4 +12,8 @@ public interface IUserIdentityService
         string identifier,
         string password,
         CancellationToken cancellationToken = default);
+
+    Task<IdentityAuthenticationResult> GetUserForTokenAsync(
+        string userId,
+        CancellationToken cancellationToken = default);
 }

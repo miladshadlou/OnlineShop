@@ -10,6 +10,8 @@ using OnlineShop.Application.Features.Cart.Commands.UpdateCartItemQuantity;
 using OnlineShop.Application.Features.Cart.Queries.GetCart;
 using OnlineShop.Application.Features.Authentication.Commands.Register;
 using OnlineShop.Application.Features.Authentication.Commands.Login;
+using OnlineShop.Application.Features.Authentication.Commands.Refresh;
+using OnlineShop.Application.Features.Authentication.Commands.Logout;
 
 namespace OnlineShop.Application;
 
@@ -21,6 +23,8 @@ public static class DependencyInjection
         services.AddValidatorsFromAssemblyContaining<RegisterRequestDtoValidator>();
         services.AddScoped<RegisterUserCommandHandler>();
         services.AddScoped<LoginUserCommandHandler>();
+        services.AddScoped<RefreshUserCommandHandler>();
+        services.AddScoped<LogoutUserCommandHandler>();
         services.AddScoped<GetCartQueryHandler>();
         services.AddScoped<AddCartItemCommandHandler>();
         services.AddScoped<UpdateCartItemQuantityCommandHandler>();

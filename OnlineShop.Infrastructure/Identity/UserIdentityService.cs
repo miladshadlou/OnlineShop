@@ -59,6 +59,8 @@ public sealed class UserIdentityService : IUserIdentityService
                     .ToArray());
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Assign default role
         var roleResult = await _userManager.AddToRoleAsync(
             user,
@@ -75,6 +77,8 @@ public sealed class UserIdentityService : IUserIdentityService
                     .Select(error => error.Description)
                     .ToArray());
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Commit transaction
         await transaction.CommitAsync(cancellationToken);
@@ -144,6 +148,82 @@ public sealed class UserIdentityService : IUserIdentityService
         var roles = await _userManager.GetRolesAsync(user);
 
         // Authentication succeeded
+        return new IdentityAuthenticationResult(
+            Succeeded: true,
+            IsLockedOut: false,
+            IsNotAllowed: false,
+            UserId: user.Id,
+            UserName: user.UserName,
+            Email: user.Email,
+            Roles: roles.ToArray());
+    }
+
+    public async Task<IdentityAuthenticationResult> GetUserForTokenAsync(
+        string userId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Find user by ID
+        var user = await _userManager.FindByIdAsync(userId);
+
+        // User not found
+        if (user == null)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Check whether user is locked out
+        var isLockedOut = await _userManager.IsLockedOutAsync(user);
+
+        if (isLockedOut)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: true,
+                IsNotAllowed: false,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Check whether user is allowed to sign in
+        var canSignIn = await _signInManager.CanSignInAsync(user);
+
+        if (!canSignIn)
+        {
+            return new IdentityAuthenticationResult(
+                Succeeded: false,
+                IsLockedOut: false,
+                IsNotAllowed: true,
+                UserId: null,
+                UserName: null,
+                Email: null,
+                Roles: Array.Empty<string>());
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Get current user roles
+        var roles = await _userManager.GetRolesAsync(user);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Return current user information
         return new IdentityAuthenticationResult(
             Succeeded: true,
             IsLockedOut: false,
