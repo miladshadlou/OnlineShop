@@ -70,8 +70,7 @@ public class AddCartItemCommandHandler
                 v => v.Id == command.ProductVariantId.Value);
 
             if (variant == null || !variant.IsActive)
-                throw new InvalidOperationException(
-                    "Product variant is not available.");
+                throw new ProductVariantUnavailableException();
 
             unitPrice = variant.Price;
             availableStock = variant.Stock;

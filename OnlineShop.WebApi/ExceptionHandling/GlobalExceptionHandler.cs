@@ -12,7 +12,8 @@ public sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is not InsufficientStockException)
+        if (exception is not InsufficientStockException &&
+            exception is not ProductVariantUnavailableException)
         {
             logger.LogError(
                 exception,
@@ -21,11 +22,22 @@ public sealed class GlobalExceptionHandler(
             return false;
         }
 
+        var detail = exception switch
+        {
+            InsufficientStockException =>
+                "موجودی محصول برای تعداد درخواستی کافی نیست.",
+
+            ProductVariantUnavailableException =>
+                "تنوع انتخاب‌شده محصول در حال حاضر قابل خرید نیست.",
+
+            _ => "درخواست با وضعیت فعلی محصول سازگار نیست."
+        };
+
         var problemDetails = new ProblemDetails
         {
             Status = StatusCodes.Status409Conflict,
             Title = "Conflict",
-            Detail = "موجودی محصول برای تعداد درخواستی کافی نیست.",
+            Detail = detail,
             Instance = httpContext.Request.Path
         };
 
