@@ -2,6 +2,7 @@
 using OnlineShop.Application.Abstractions;
 using OnlineShop.Application.Abstractions.Messaging;
 using OnlineShop.Application.Abstractions.Repositories;
+using OnlineShop.Application.Exceptions;
 
 using CartEntity = OnlineShop.Domain.Entities.Cart;
 
@@ -116,8 +117,7 @@ public class AddCartItemCommandHandler
             (existingItem?.Quantity ?? 0) + command.Quantity);
 
         if (totalQuantity > availableStock)
-            throw new InvalidOperationException(
-                "Insufficient product stock.");
+            throw new InsufficientStockException();
 
         // Add item
         cart.AddItem(

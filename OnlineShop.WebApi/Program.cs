@@ -1,12 +1,13 @@
-using OnlineShop.Application;
-using OnlineShop.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using OnlineShop.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using OnlineShop.Application;
+using OnlineShop.Infrastructure;
+using OnlineShop.Infrastructure.Identity;
 using OnlineShop.WebApi.Authorization;
+using OnlineShop.WebApi.ExceptionHandling;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -133,8 +134,12 @@ builder.Services.AddSession(options =>
     options.Cookie.MaxAge = TimeSpan.FromDays(7);
 });
 
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
 await IdentityRoleSeeder.SeedAsync(app.Services);
+app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
