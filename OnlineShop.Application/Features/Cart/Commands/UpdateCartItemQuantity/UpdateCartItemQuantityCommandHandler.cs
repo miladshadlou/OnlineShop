@@ -2,6 +2,7 @@
 using OnlineShop.Application.Abstractions;
 using OnlineShop.Application.Abstractions.Messaging;
 using OnlineShop.Application.Abstractions.Repositories;
+using OnlineShop.Application.Exceptions;
 
 using CartEntity = OnlineShop.Domain.Entities.Cart;
 
@@ -112,8 +113,7 @@ public class UpdateCartItemQuantityCommandHandler
 
         // Check stock
         if (command.Quantity > availableStock)
-            throw new InvalidOperationException(
-                "Insufficient product stock.");
+            throw new InsufficientStockException();
 
         // Update quantity and price
         if (command.Quantity > existingItem.Quantity)
