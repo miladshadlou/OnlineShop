@@ -16,6 +16,8 @@ using OnlineShop.Application.Features.Cart.Commands.MergeGuestCart;
 using OnlineShop.Application.Features.Cart.Commands.RemoveCartItem;
 using OnlineShop.Application.Features.Cart.Commands.UpdateCartItemQuantity;
 using OnlineShop.Application.Features.Cart.Queries.GetCart;
+using OnlineShop.Application.Features.Category;
+using OnlineShop.Application.Features.Product;
 
 namespace OnlineShop.Application;
 
@@ -42,6 +44,27 @@ public static class DependencyInjection
         services.AddScoped<RemoveCartItemCommandHandler>();
         services.AddScoped<ClearCartCommandHandler>();
         services.AddScoped<MergeGuestCartCommandHandler>();
+
+        // Category
+        services.AddScoped<CreateCategoryCommandHandler>();
+        services.AddScoped<UpdateCategoryCommandHandler>();
+        services.AddScoped<DeleteCategoryCommandHandler>();
+        services.AddScoped<SetCategoryStatusCommandHandler>();
+
+        services.AddScoped<GetCategoryTreeQueryHandler>();
+        services.AddScoped<GetCategoryByIdQueryHandler>();
+
+        // Product
+        services.AddScoped<CreateProductCommandHandler>();
+        services.AddScoped<UpdateProductCommandHandler>();
+        services.AddScoped<SetProductStatusCommandHandler>();
+
+        services.AddScoped<AddProductVariantCommandHandler>();
+        services.AddScoped<UpdateProductVariantCommandHandler>();
+        services.AddScoped<SetProductVariantStatusCommandHandler>();
+
+        services.AddScoped<GetProductsQueryHandler>();
+        services.AddScoped<GetProductByIdQueryHandler>();
 
         return services;
     }

@@ -1,9 +1,12 @@
-﻿
-namespace OnlineShop.Domain.Entities;
+﻿namespace OnlineShop.Domain.Entities;
 
 public class Product
 {
     public int Id { get; private set; }
+
+    public int CategoryId { get; private set; }
+
+    public Category Category { get; private set; } = null!;
 
     public string Name { get; private set; } = string.Empty;
 
@@ -28,7 +31,8 @@ public class Product
         string name,
         string? description,
         decimal price,
-        int stock)
+        int stock,
+        int categoryId)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Product name cannot be empty.");
@@ -39,10 +43,22 @@ public class Product
         if (stock < 0)
             throw new ArgumentOutOfRangeException(nameof(stock));
 
+        if (categoryId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(categoryId));
+
         Name = name.Trim();
         Description = description?.Trim();
         Price = price;
         Stock = stock;
+        CategoryId = categoryId;
+    }
+
+    public void ChangeCategory(int categoryId)
+    {
+        if (categoryId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(categoryId));
+
+        CategoryId = categoryId;
     }
 
     public ProductVariant AddVariant(
@@ -51,7 +67,9 @@ public class Product
         int stock)
     {
         if (_variants.Any(v =>
-            string.Equals(v.Name, name?.Trim(),
+            string.Equals(
+                v.Name,
+                name?.Trim(),
                 StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
@@ -96,4 +114,23 @@ public class Product
     public void Activate() => IsActive = true;
 
     public void Deactivate() => IsActive = false;
+
+    public void UpdateDetails(
+    string name,
+    string? description)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Product name cannot be empty.");
+
+        Name = name.Trim();
+        Description = description?.Trim();
+    }
+
+    public void SetStock(int stock)
+    {
+        if (stock < 0)
+            throw new ArgumentOutOfRangeException(nameof(stock));
+
+        Stock = stock;
+    }
 }
