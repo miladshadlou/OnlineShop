@@ -74,4 +74,24 @@ public class ProductVariant
     public void Activate() => IsActive = true;
 
     public void Deactivate() => IsActive = false;
+
+    public void UpdateDetails(string name, decimal price)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Variant name cannot be empty.");
+
+        if (price < 0)
+            throw new ArgumentOutOfRangeException(nameof(price));
+
+        Name = name.Trim();
+        Price = price;
+    }
+
+    public void SetStock(int stock)
+    {
+        if (stock < 0)
+            throw new ArgumentOutOfRangeException(nameof(stock));
+
+        Stock = stock;
+    }
 }
