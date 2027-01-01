@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using OnlineShop.Application.DTOs.Product;
 using OnlineShop.Application.Features.Product;
+using OnlineShop.WebApi.Authorization;
 
 namespace OnlineShop.WebApi.Controllers;
 
@@ -42,6 +43,8 @@ public sealed class ProductsController : ControllerBase
     }
 
     // GET: api/products
+    [AllowAnonymous]
+    [OptionalBearer]
     [HttpGet]
     public async Task<IActionResult> GetProducts(
         [FromQuery] string? searchTerm,
@@ -67,6 +70,8 @@ public sealed class ProductsController : ControllerBase
     }
 
     // GET: api/products/5
+    [AllowAnonymous]
+    [OptionalBearer]
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(
         int id,
