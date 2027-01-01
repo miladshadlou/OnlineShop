@@ -6,6 +6,7 @@ using OnlineShop.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
+using OnlineShop.WebApi.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -64,7 +65,10 @@ builder.Services.AddOpenApi(options =>
             var allowsAnonymous =
                 endpointMetadata.OfType<AllowAnonymousAttribute>().Any();
 
-            if (hasAuthorize && !allowsAnonymous)
+            var hasOptionalBearer =
+                endpointMetadata.OfType<OptionalBearerAttribute>().Any();
+
+            if ((hasAuthorize && !allowsAnonymous) || hasOptionalBearer)
             {
                 operation.Security ??= [];
 

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using OnlineShop.Application.DTOs.Category;
 using OnlineShop.Application.Features.Category;
+using OnlineShop.WebApi.Authorization;
 
 namespace OnlineShop.WebApi.Controllers;
 
@@ -34,6 +35,8 @@ public sealed class CategoriesController : ControllerBase
     }
 
     // GET: api/categories/tree
+    [AllowAnonymous]
+    [OptionalBearer]
     [HttpGet("tree")]
     public async Task<IActionResult> GetTree(
         [FromQuery] bool includeInactive = false,
@@ -50,6 +53,8 @@ public sealed class CategoriesController : ControllerBase
     }
 
     // GET: api/categories/5
+    [AllowAnonymous]
+    [OptionalBearer]
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(
         int id,
